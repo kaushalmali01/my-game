@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monsoon Dash</title>
+<meta name="claude:search" content="Monsoon Dash is an endless runner game played on a rainy night skyline. Jump and double jump over barriers, collect glowing orbs and chase a high score. It has rain, lightning, particle bursts and screen shake.">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0}
+body{background:#14193a;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{width:100%;height:100%;display:block}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Indie+Flower&family=Shadows+Into+Light&display=swap" rel="stylesheet">
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Monsoon Dash. Press space or tap to jump."></canvas>
+<script>
+  
+const c=document.getElementById('c'),x=c.getContext('2d');
+let coins=0,W,H,G,u,p,obs,orbs,parts,score,speed,state='start',shake=0,flash=0,t=0,next=0,best=0,doneAt=0;
+let bank=0,pick=0,btns=[],note='',noteT=0;
+const heroes=[['Cube',0,'#8fe9ff'],['Cat',10,'#ffb35c'],['Frog',25,'#7ee787'],['Robot',50,'#c3ccdc'],['Ghost',100,'#f4f0ff']];
+const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+try{best=+localStorage.getItem('md-best')||0;bank=+localStorage.getItem('md-top')||0;pick=+localStorage.getItem('md-pick')||0}catch(e){}
+if(!heroes[pick]||bank<heroes[pick][1])pick=0;
+function choose(i){if(heroes[i]&&bank>=heroes[i][1]){pick=i;save('md-pick',i)}}
+function drawHero(i,s){const h=s/2;x.fillStyle=heroes[i][2];x.beginPath();
+ if(i===4){x.arc(0,0,h,Math.PI,0);x.lineTo(h,h);for(let k=1;k<=6;k++)x.lineTo(h-k*s/6,k%2?h*.65:h);x.fill()}else x.fillRect(-h,-h,s,s);
+ if(i===1){x.beginPath();x.moveTo(-h,-h);x.lineTo(-h*.7,-h*1.6);x.lineTo(-h*.1,-h);x.moveTo(h*.1,-h);x.lineTo(h*.7,-h*1.6);x.lineTo(h,-h);x.fill()}
+ if(i===2){x.beginPath();x.arc(-h*.45,-h,h*.35,0,7);x.arc(h*.55,-h,h*.35,0,7);x.fill()}
+ if(i===3){x.fillRect(-1.5,-h*1.5,3,h*.5);x.fillRect(-4,-h*1.7,8,6);x.fillStyle='#ff5d8f';x.fillRect(-h*.2,-h*.55,h*1.1,h*.6)}
+ x.fillStyle='#14193a';x.fillRect(s*.05,-s*.22,s*.1,s*.2);x.fillRect(s*.26,-s*.22,s*.1,s*.2)}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const rain=Array.from({length:130},()=>({x:Math.random(),y:Math.random(),s:rnd(.7,1.3)}));
+function size(){const d=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);u=Math.min(W/700,H/450,1.4);u=Math.max(u,.6);G=H*.8;if(p)p.y=Math.min(p.y,G)}
+function reset(){p={y:G,v:0,j:0,spin:0};obs=[];orbs=[];parts=[];score=0;coins=0;noteT=0;speed=380;next=1}
+function burst(px,py,col,n){while(n--)parts.push({x:px,y:py,vx:rnd(-220,220),vy:rnd(-320,40),l:1,col})}
+function jump(){
+ if(state!=='play'){if(performance.now()-doneAt<500)return;reset();state='play';return}
+ if(p.j<2){p.v=-720*u;p.j++;sfx(p.j>1?620:420,.1);burst(W*.18,p.y,p.j>1?'#ff8fd0':'#8fe9ff',14);if(p.j>1)p.spin=6.283}
+}
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();if(!e.repeat)jump()}});
+addEventListener('keydown',e=>{if(state!=='play'&&(e.code==='ArrowLeft'||e.code==='ArrowRight')){const n=heroes.filter(h=>bank>=h[1]).length;choose((pick+(e.code==='ArrowRight'?1:n-1))%n)}});
+c.addEventListener('pointerdown',e=>{if(state==='play')return jump();const r=c.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;const b=btns.find(b=>mx>=b.x&&mx<=b.x+b.w&&my>=b.y&&my<=b.y+b.h);if(b)b.fn()});
+addEventListener('resize',size);
+function update(dt){
+ speed+=dt*9;score+=dt*10;
+ const px=W*.18,s=34*u;
+ const wasAir=p.y<G;
+ p.v+=2100*u*dt;p.y+=p.v*dt;p.spin=Math.max(0,p.spin-dt*14);
+ if(p.y>=G){p.y=G;p.v=0;p.j=0;if(wasAir){burst(px,G,'#9fb4ff',10);shake=3}}
+ next-=dt;
+ if(next<=0){
+  const h=rnd(30,70)*u;obs.push({x:W+40,w:rnd(22,38)*u,h});
+  orbs.push({x:W+40+rnd(130,220)*u,y:G-rnd(40,170)*u});
+  next=rnd(1,1.6)*Math.max(.8,520/speed);
+ }
+ for(const o of obs){o.x-=speed*u*dt;
+  if(px+s*.35>o.x&&px-s*.35<o.x+o.w&&p.y>G-o.h+4){state='over';sfx(110,.4);doneAt=performance.now();shake=18;flash=.7;burst(px,p.y-s/2,'#ffd166',60);
+   if(score>best){best=Math.floor(score);try{localStorage.setItem('md-best',best)}catch(e){}}}}
+ for(const o of orbs){o.x-=speed*u*dt;
+  if(Math.hypot(o.x-px,o.y-(p.y-s/2))<s*.8){o.hit=1;coins++;sfx(880,.12);score+=25;burst(o.x,o.y,'#ffd166',18);if(coins>bank){bank=coins;save('md-top',bank);const n=heroes.find(h=>h[1]===bank);if(n){note=n[0]+' unlocked!';noteT=2;burst(W/2,H*.3,n[2],50)}}}}
+ obs=obs.filter(o=>o.x>-60);orbs=orbs.filter(o=>!o.hit&&o.x>-30);
+ if(Math.random()<.5)parts.push({x:px-s/2,y:p.y-rnd(0,s),vx:-200,vy:0,l:.5,col:'#8fe9ff'});
+}
+function text(s,y,z,col){x.fillStyle=col;x.font=`italic 800 ${z}px "Shadows Into Light", cursive`;x.textAlign='center';x.fillText(s,W/2,y)}
+function hills(off,h,w){
+  const far=h>H*.3, n=Math.floor(off/w);
+  for(let i=-3;i<W/w+3;i++){
+    const k=i+n, X=i*w-off%w, top=h*(.55+.45*Math.abs(Math.sin(k*12.9)));
+    if(place==='desert'){                       // sand dunes
+      x.fillStyle=far?'#b9744a':'#d99a55';
+      x.beginPath();x.moveTo(X-w*2,G);
+      x.quadraticCurveTo(X,G-top*.75,X+w*2,G);x.fill();
+    } else if(k%2===0){                         // rocky mountain
+      x.fillStyle=far?'#566891':'#2f3d5c';
+      x.beginPath();x.moveTo(X-w*2,G);x.lineTo(X-w,G-top*.55);x.lineTo(X-w*.6,G-top*.5);
+      x.lineTo(X,G-top);x.lineTo(X+w*.5,G-top*.68);x.lineTo(X+w*.9,G-top*.75);x.lineTo(X+w*2,G);x.fill();
+      if(far){                                  // snow cap
+        x.fillStyle='#eef3ff';x.beginPath();x.moveTo(X,G-top);x.lineTo(X+w*.3,G-top*.81);
+        x.lineTo(X+w*.1,G-top*.86);x.lineTo(X-w*.08,G-top*.78);x.lineTo(X-w*.3,G-top*.75);x.fill();
+      }
+    }
+  }
+  if(place==='desert'&&!far){                   // cactuses
+    for(let i=-1;i<W/w+2;i++){
+      if((i+n)%4!==0) continue;
+      const X=i*w-off%w, y=G-62*u;
+      x.fillStyle='#2f7d4f';
+      x.fillRect(X,y,12*u,62*u);
+      x.fillRect(X-16*u,y+22*u,16*u,9*u);x.fillRect(X-16*u,y+8*u,9*u,18*u);
+      x.fillRect(X+12*u,y+34*u,16*u,9*u);x.fillRect(X+19*u,y+18*u,9*u,20*u);
+    }
+  }
+}
+function skyline(off,col,h,w){x.fillStyle=col;
+if(place!=='city'){if(place==='desert')x.fillStyle=h>H*.3?'#8a6038':'#5c3b22';hills(off,h,w);return}
+const n=Math.floor(off/w);for(let i=0;i<W/w+2;i++){const k=i+n,bh=h*(.45+.55*Math.abs(Math.sin(k*12.9)));x.fillRect(i*w-off%w,G-bh,w-6,bh);x.fillStyle='#ffd16655';for(let y=G-bh+12;y<G-10;y+=22)if(Math.sin(k*7+y)>.6)x.fillRect(i*w-off%w+10,y,6,8);x.fillStyle=col}}
+let dist=0,last=0;
+let weather='rain',mood='calm',place='city';
+const moods={calm:['#14193a','#56407a'],day:['#4fa8ff','#cfeaff'],night:['#050a24','#1b2457'],sunset:['#4a1f5c','#ff8c61'],spooky:['#04140c','#2f5a45']};
+function frame(now){
+ const dt=Math.min((now-last)/1000||0,.033);last=now;t+=dt;
+ if(state==='play'){update(dt);dist+=speed*dt}
+ x.save();
+ const m=mood==='auto'?(Math.floor(t/20)%2?'night':'day'):mood;
+window.isNight=m==='night';
+const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,moods[m][0]);g.addColorStop(1,moods[m][1]);x.fillStyle=g;x.fillRect(0,0,W,H);
+if(m==='night'){x.fillStyle='#fff';for(let i=0;i<80;i++)x.fillRect((i*137)%W,(i*71)%(H*.5),2,2);
+x.beginPath();x.arc(W*.82,H*.2,32,0,7);x.fill();x.fillStyle=moods.night[0];x.beginPath();x.arc(W*.82+14,H*.2-6,28,0,7);x.fill();}
+ if(Math.random()<.002)flash=.4;
+ if(shake>.3){x.translate(rnd(-shake,shake),rnd(-shake,shake));shake*=.88}
+ skyline(dist*.1,'#2b2860',H*.42,70);skyline(dist*.3,'#1d1b45',H*.25,110);
+ x.fillStyle=place==='desert'?'#a8733d':'#0c0e24';
+ x.fillStyle='#8fe9ff';x.fillRect(-20,G,W+40,2);
+ for(let i=0;i<W/90+2;i++)x.fillRect(i*90-dist%90,G+22,34,3);
+ x.shadowBlur=18;
+ x.shadowColor=x.fillStyle='#ff5d8f';for(const o of obs)x.fillRect(o.x,G-o.h,o.w,o.h);
+ x.shadowColor=x.fillStyle='#ffd166';for(const o of orbs){x.beginPath();x.ellipse(o.x,o.y+Math.sin(t*5+o.x/60)*3,Math.max(2,11*u*Math.abs(Math.cos(t*4+o.x/90))),11*u,0,0,7);x.fill()}
+ const s=34*u,sq=p.y<G?1.15:1+Math.sin(t*18)*.06;
+ if(state!=='over'){x.save();x.translate(W*.18,p.y-s*sq/2);x.rotate(-p.spin);x.scale(1/sq,sq);x.shadowColor=heroes[pick][2];drawHero(pick,s);x.restore();x.shadowBlur=0;x.fillStyle='#fff';x.font='700 12px system-ui,sans-serif';x.textAlign='center';x.fillText(`${av} ${nick}`,W*.18,p.y-s*1.9)}
+ x.shadowBlur=0;
+ for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=600*dt*(q.vy?1:0);q.l-=dt*1.4;x.globalAlpha=Math.max(q.l,0);x.fillStyle=q.col;x.fillRect(q.x,q.y,4,4)}
+ parts=parts.filter(q=>q.l>0);x.globalAlpha=1;
+ if(weather==='rain'){x.strokeStyle='#b9c8ff66';x.beginPath();for(const r of rain){r.y+=dt*r.s*1.4;r.x-=dt*.2;if(r.y>1){r.y=0;r.x=Math.random()*1.3}x.moveTo(r.x*W,r.y*H);x.lineTo(r.x*W-3,r.y*H+16*r.s)}x.stroke();}
+ if(weather==='sunny'&&!window.isNight){const sx=W*.82,sy=H*.2;x.save();x.shadowBlur=40;x.shadowColor=x.fillStyle=x.strokeStyle='#ffd84d';x.beginPath();x.arc(sx,sy,35,0,7);x.fill();x.lineWidth=4;for(let i=0;i<12;i++){const a=i*Math.PI/6+t*.3;x.beginPath();x.moveTo(sx+Math.cos(a)*48,sy+Math.sin(a)*48);x.lineTo(sx+Math.cos(a)*70,sy+Math.sin(a)*70);x.stroke()}x.restore()}
+if(weather==='snow'){x.fillStyle='#fff';for(const r of rain){r.y+=dt*r.s*.15;if(r.y>1)r.y=0;x.fillRect((r.x*W)%W,r.y*H,4,4)}}
+ x.restore();
+ if(flash>0){x.fillStyle=`rgba(230,236,255,${flash})`;x.fillRect(0,0,W,H);flash-=dt*2}
+ const z=Math.min(W/11,52);
+ btns=[];
+ if(state==='play'){text(Math.floor(score),50,34,'gray');text('Coins: '+coins,80,20,'slategray');
+  if(noteT>0){noteT-=dt;text(note,H*.3,28,'#fff')}}
+ else{x.fillStyle='#0c0e2499';x.fillRect(0,0,W,H);
+  text(state==='start'?'Monsoon Dash':'Splash! Game over',H*.17,z,'red');
+  text(state==='start'?`${av} Hi, ${nick}!`:`${av} ${nick}, you got ${coins} coins`,H*.17+32,18,'white');
+  if(state==='over')text(`Score ${Math.floor(score)}   Best ${best}`,H*.17+56,16,'#c9cdf5');
+  const w=Math.min(92,(W-20)/5),top=H*.38,left=W/2-w*2.5;
+  heroes.forEach((h,i)=>{const bx=left+i*w,open=bank>=h[1],cx=bx+w/2;
+   x.fillStyle=i===pick?'#ffffff33':'#ffffff11';x.fillRect(bx+3,top,w-6,92);
+   if(i===pick){x.strokeStyle='#ffd166';x.strokeRect(bx+3,top,w-6,92)}
+   x.save();x.translate(cx,top+38);x.globalAlpha=open?1:.3;drawHero(i,Math.min(30,w*.45));x.restore();
+   x.fillStyle=open?'#fff':'#ffd166';x.font='700 14px "Indie Flower", cursive';x.fillText(open?h[0]:h[1]+' coins',cx,top+80);
+   btns.push({x:bx,y:top,w,h:92,fn:()=>choose(i)})});
+  const by=top+112;x.fillStyle='#8fe9ff';x.fillRect(W/2-90,by,180,48);
+  text(state==='start'?'Start':'Play again',by+31,20,'#14193a');
+  btns.push({x:W/2-90,y:by,w:180,h:48,fn:jump});
+  text('Get the coins in one run to unlock',by+78,14,'#c9cdf5')}
+ requestAnimationFrame(frame);
+}
+size();reset();c.focus();requestAnimationFrame(frame);
+</script>
+<style>
+#gear{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px))}
+#gear,#panel button,#panel input{font:600 15px system-ui,sans-serif;border-radius:8px;border:1px solid #8fe9ff;background:#14193a;color:#fff;padding:8px 12px}
+#panel{position:fixed;inset:0;margin:auto;width:min(300px,86vw);height:fit-content;max-height:90%;overflow:auto;background:#1d1b45;color:#fff;border-radius:14px;padding:18px;font:15px system-ui,sans-serif;display:grid;gap:12px}
+#panel[hidden],#gear[hidden]{display:none}
+#panel label{display:grid;gap:4px}
+#avs{display:flex;gap:6px;flex-wrap:wrap}
+#panel #avs [aria-pressed=true]{background:#ffd166}
+</style>
+<button id="gear">⚙️ Settings</button>
+<div id="panel" hidden>
+<label>Name or nickname<input id="nm" maxlength="12"></label>
+<div>Avatar<div id="avs"></div></div>
+<label>Music volume<input id="mv" type="range" min="0" max="100"></label>
+<label>Sound effects volume<input id="ev" type="range" min="0" max="100"></label>
+<label>Weather<select id="weatherBox"><option value="rain">Rain</option><option value="snow">Snow</option><option value="sunny">Sunny</option><option value="clear">Clear</option></select></label>
+<label>Mood<select id="moodBox"><option value="calm">Calm</option><option value="day">Day</option><option value="night">Night</option><option value="auto">Auto</option><option value="sunset">Sunset</option><option value="spooky">Spooky</option></select></label>
+<label>Destination<select id="placeBox"><option value="city">City</option><option value="mountain">Mountains</option><option value="desert">Desert</option></select></label>
+
+<button id="mute"></button>
+<button id="done">Done</button>
+</div>
+<script>
+const $=id=>document.getElementById(id),load=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}};
+var nick=load('md-name','Player'),av=load('md-av','😎'),musicVol=+load('md-mv',40),fxVol=+load('md-ev',70),muted=load('md-mute','0')==='1',ac,step=0;
+const bgm = new Audio('bgm.mp3');
+bgm.loop = true;
+const files = {
+  jump: new Audio('jump.mp3'),
+  coin: new Audio('coin.mp3'),
+  crash: new Audio('crash.mp3')
+};
+
+function sfx(f) {
+  const a = f === 880 ? files.coin : f === 110 ? files.crash : files.jump;
+  a.volume = fxVol / 100;
+  a.muted = muted;
+  a.currentTime = 0;
+  a.play().catch(() => {});
+}
+
+function wake() { bgm.play().catch(() => {}); }
+addEventListener('pointerdown', wake, true);
+addEventListener('keydown', wake, true);
+
+setInterval(() => {
+  bgm.volume = musicVol / 100;
+  bgm.muted = muted;
+  $('gear').hidden = state === 'play' || !$('panel').hidden;
+}, 200);
+['😎','🦊','🐼','🐯','🦄','👾'].forEach(a=>{const b=document.createElement('button');b.textContent=a;b.setAttribute('aria-pressed',a===av);b.onclick=()=>{av=a;save('md-av',a);[...$('avs').children].forEach(k=>k.setAttribute('aria-pressed',k===b))};$('avs').append(b)});
+$('nm').value=nick;$('nm').oninput=e=>{nick=e.target.value.trim()||'Player';save('md-name',nick)};
+$('mv').value=musicVol;$('mv').oninput=e=>{musicVol=+e.target.value;save('md-mv',musicVol)};
+$('ev').value=fxVol;$('ev').oninput=e=>{fxVol=+e.target.value;save('md-ev',fxVol);sfx(660,.1)};
+const label=()=>$('mute').textContent=muted?'🔇 Unmute all':'🔊 Mute all';label();
+$('mute').onclick=()=>{muted=!muted;save('md-mute',muted?'1':'0');label()};
+$('gear').onclick=()=>{$('panel').hidden=false;$('gear').hidden=true};
+$('done').onclick=()=>{$('panel').hidden=true;c.focus()};
+$('weatherBox').onchange=e=>weather=e.target.value;
+$('moodBox').onchange=e=>mood=e.target.value;
+$('placeBox').onchange=e=>place=e.target.value;
+$('panel').addEventListener('keydown',e=>e.stopPropagation());
+</script>
+</body>
+</html>
